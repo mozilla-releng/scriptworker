@@ -2534,6 +2534,44 @@ async def test_trace_back_to_tree_git_mirror_not_for_parents(chain, decision_lin
         await cotverify.trace_back_to_tree(chain)
 
 
+@pytest.mark.parametrize(
+    "build_repo, raises",
+    (
+        # the mirror is treated as untrusted, like the parent tasks
+        (FIREFOX_GITHUB_REPO, False),
+        # other trusted repos aren't mapped
+        ("https://hg.mozilla.org/mozilla-central", True),
+    ),
+)
+@pytest.mark.asyncio
+async def test_trace_back_to_tree_git_mirror_untrusted_parent(chain, decision_link, build_link, docker_image_link, mocker, build_repo, raises):
+    # Bug 2089327: an untrusted hg project branch whose git tasks clone from the mirror.
+    chain.task["scopes"] = ["project:releng:signing:cert:dep-signing"]
+    _set_hg_repo([chain, decision_link, docker_image_link], "https://hg.mozilla.org/projects/toolchains")
+    if build_repo == FIREFOX_GITHUB_REPO:
+        _use_git_mirror(build_link)
+    else:
+        _set_hg_repo([build_link], build_repo)
+    chain.links = [decision_link, build_link, docker_image_link]
+    mocker.patch.object(chain, "is_try_or_pull_request", new=create_async(result=False))
+    if raises:
+        with pytest.raises(CoTError, match="build build_task_id repo /mozilla-central doesn't match my repo None"):
+            await cotverify.trace_back_to_tree(chain)
+    else:
+        await cotverify.trace_back_to_tree(chain)
+
+
+@pytest.mark.asyncio
+async def test_trace_back_to_tree_git_mirror_untrusted_parent_restricted(chain, decision_link, build_link, docker_image_link, mocker):
+    # Mapping the mirror to an untrusted parent repo doesn't grant any privileges.
+    _set_hg_repo([chain, decision_link, docker_image_link], "https://hg.mozilla.org/projects/toolchains")
+    _use_git_mirror(build_link)
+    chain.links = [decision_link, build_link, docker_image_link]
+    mocker.patch.object(chain, "is_try_or_pull_request", new=create_async(result=False))
+    with pytest.raises(CoTError, match="repo None not allowlisted for scope"):
+        await cotverify.trace_back_to_tree(chain)
+
+
 @pytest.mark.asyncio
 async def test_trace_back_to_tree_git_graph_not_mapped(chain, decision_link, build_link, docker_image_link, mocker):
     # A graph entirely sourced from GitHub doesn't get hg privileges.

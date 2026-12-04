@@ -2062,7 +2062,14 @@ def _is_git_mirror(chain, repo, parent_repo):
 
     """
     mirrors = chain.context.config["hg_git_mirrors"] or {}
-    return repo is not None and mirrors.get(parent_repo) == repo
+    if repo is None:
+        return False
+    if parent_repo is None:
+        # The parent tasks come from an untrusted repo (e.g. an hg project
+        # branch backed by the git mirror). Treating a mirror-sourced task as
+        # untrusted too can only lower its privileges, never raise them.
+        return repo in mirrors.values()
+    return mirrors.get(parent_repo) == repo
 
 
 # trace_back_to_tree {{{1
@@ -2097,6 +2104,8 @@ async def trace_back_to_tree(chain):
     # tasks sourced from the git mirror. Treat those as coming from the parent
     # tasks' repo. Parent tasks are never mapped: their source is what their
     # definition gets rebuilt from, so it must be trusted in its own right.
+    # If the parent tasks' repo is untrusted (None), mirror-sourced tasks are
+    # treated as untrusted as well.
     parent_repo = _get_parent_repo(chain, repos)
     for obj, repo in repos.items():
         if obj.decision_task_id != chain.decision_task_id or obj.task_type in PARENT_TASK_TYPES:
