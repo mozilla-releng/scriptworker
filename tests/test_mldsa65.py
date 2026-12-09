@@ -101,7 +101,12 @@ def test_mldsa65_cmdln(pubkey_name, file_name, exception):
         assert excinfo.value.code == 0
 
 
-def test_mldsa65_cmdln_requires_pubkey():
+def test_mldsa65_cmdln_defaults_to_configured_keys(mocker):
+    args = [_path("foo.json"), _path("foo.json.generic-worker.mldsa65.sig")]
+    mocker.patch.object(swmldsa65, "DEFAULT_CONFIG", {"mldsa65_public_keys": {"generic-worker": (read_from_file(_path("scriptworker_public_key")),)}})
+    with pytest.raises(ScriptWorkerMLDSA65Error):
+        swmldsa65.verify_mldsa65_signature_cmdln(args=args, exception=ScriptWorkerMLDSA65Error)
+    mocker.patch.object(swmldsa65, "DEFAULT_CONFIG", {"mldsa65_public_keys": {"generic-worker": (read_from_file(_path("generic-worker_public_key")),)}})
     with pytest.raises(SystemExit) as excinfo:
-        swmldsa65.verify_mldsa65_signature_cmdln(args=[_path("foo.json"), _path("foo.json.generic-worker.mldsa65.sig")], exception=ScriptWorkerMLDSA65Error)
-    assert excinfo.value.code != 0
+        swmldsa65.verify_mldsa65_signature_cmdln(args=args, exception=ScriptWorkerMLDSA65Error)
+    assert excinfo.value.code == 0
