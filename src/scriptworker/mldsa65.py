@@ -26,6 +26,7 @@ from binascii import Error as Base64Error
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey
 
+from scriptworker.constants import DEFAULT_CONFIG
 from scriptworker.exceptions import ScriptWorkerMLDSA65Error
 from scriptworker.utils import read_from_file
 
@@ -85,23 +86,29 @@ def verify_mldsa65_signature_cmdln(args=None, exception=SystemExit):
     parser = argparse.ArgumentParser(
         description="""Verify an ML-DSA-65 chain of trust signature from the command line.
 
-Given a file and its detached signature, verify that it was signed with the
-private key matching the given public key, using the chain of trust context
-string."""
+Given a file and its detached signature, verify that it has been signed with a
+valid key, using the chain of trust context string. This key can be specified
+on the command line; otherwise we'll default to ``config['mldsa65_public_keys']``."""
     )
-    parser.add_argument("--pubkey", required=True, help="path to a base64-encoded ML-DSA-65 public key")
+    parser.add_argument("--pubkey", help="path to a base64-encoded ML-DSA-65 public key, optional")
     parser.add_argument("file_path")
     parser.add_argument("sig_path")
     opts = parser.parse_args(args)
     log = logging.getLogger("scriptworker")
     log.setLevel(logging.DEBUG)
     logging.basicConfig()
-    public_key = mldsa65_public_key_from_string(read_from_file(opts.pubkey))
+    pubkeys = {}
+    if opts.pubkey:
+        pubkeys["cmdln"] = [read_from_file(opts.pubkey)]
+    pubkeys.update(dict(DEFAULT_CONFIG["mldsa65_public_keys"]))
     contents = read_from_file(opts.file_path, file_type="binary")
     signature = read_from_file(opts.sig_path, file_type="binary")
-    try:
-        public_key.verify(signature, contents, MLDSA65_SIGNATURE_CONTEXT)
-    except InvalidSignature:
-        raise exception("This is not a valid signature!")
-    log.info("Verified good with {} !".format(opts.pubkey))
-    sys.exit(0)
+    for key_type, key_strings in pubkeys.items():
+        for key_string in key_strings:
+            try:
+                mldsa65_public_key_from_string(key_string).verify(signature, contents, MLDSA65_SIGNATURE_CONTEXT)
+            except InvalidSignature:
+                continue
+            log.info("Verified good with {} key {}... !".format(key_type, key_string[:16]))
+            sys.exit(0)
+    raise exception("This is not a valid signature!")

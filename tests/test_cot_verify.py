@@ -35,6 +35,7 @@ VALID_WORKER_IMPLS = ("docker-worker", "generic-worker", "scriptworker", "taskcl
 COTV2_DIR = os.path.join(os.path.dirname(__file__), "data", "cotv2")
 COTV4_DIR = os.path.join(os.path.dirname(__file__), "data", "cotv4")
 ED25519_DIR = os.path.join(os.path.dirname(__file__), "data", "ed25519")
+MLDSA65_DIR = os.path.join(os.path.dirname(__file__), "data", "mldsa65")
 
 
 def write_artifact(context, task_id, path, contents):
@@ -839,7 +840,10 @@ async def test_build_task_dependencies(chain, mocker):
 )
 @pytest.mark.asyncio
 async def test_download_cot(chain, mocker, upstream_artifacts, raises, download_artifacts_mock, verify_sig):
+    requested_urls = []
+
     async def down(_, urls, **kwargs):
+        requested_urls.extend(urls)
         return ["x"]
 
     def fake_artifact_url(_x, _y, path):
@@ -865,6 +869,12 @@ async def test_download_cot(chain, mocker, upstream_artifacts, raises, download_
         mocker.patch.object(cotverify, "download_artifacts", new=download_artifacts_mock)
         mocker.patch.object(cotverify, "get_hash", new=sha)
         await cotverify.download_cot(chain)
+        if download_artifacts_mock is down:
+            signatures = {"public/chain-of-trust.json.sig", "public/chain-of-trust.json.mldsa65.sig"}
+            if verify_sig:
+                assert signatures <= set(requested_urls)
+            else:
+                assert not signatures & set(requested_urls)
 
 
 # download_cot_artifact {{{1
@@ -1113,10 +1123,59 @@ def test_verify_link_ed25519_cot_signature(chain, build_link, mocker, unsigned_p
         assert build_link.cot == contents
 
 
+# verify_link_mldsa65_cot_signature {{{1
+@pytest.mark.parametrize(
+    "unsigned_name, signature_name, verifying_key_names, raises, verify_sigs",
+    (
+        # Good (signed by generic-worker's Go implementation)
+        ("foo.json", "foo.json.generic-worker.mldsa65.sig", ["generic-worker_public_key"], False, True),
+        # Bad verifying key
+        ("foo.json", "foo.json.generic-worker.mldsa65.sig", ["scriptworker_public_key"], True, True),
+        # Bad+good verifying key
+        ("foo.json", "foo.json.generic-worker.mldsa65.sig", ["scriptworker_public_key", "generic-worker_public_key"], False, True),
+        # No verifying keys configured for this worker implementation
+        ("foo.json", "foo.json.generic-worker.mldsa65.sig", [], True, True),
+        # Missing signature
+        ("foo.json", "NONEXISTENT_PATH", ["generic-worker_public_key"], True, True),
+        # Modified contents
+        ("scriptworker_public_key", "foo.json.generic-worker.mldsa65.sig", ["generic-worker_public_key"], True, True),
+        # Bad verifying key, but don't check sigs
+        ("foo.json", "foo.json.generic-worker.mldsa65.sig", ["scriptworker_public_key"], False, False),
+    ),
+)
+def test_verify_link_mldsa65_cot_signature(chain, build_link, unsigned_name, signature_name, verifying_key_names, raises, verify_sigs):
+    chain.context.config["verify_cot_signature"] = verify_sigs
+    chain.context.config["mldsa65_public_keys"] = {build_link.worker_impl: [read_from_file(os.path.join(MLDSA65_DIR, n)) for n in verifying_key_names]}
+    unsigned_path = os.path.join(MLDSA65_DIR, unsigned_name)
+    signature_path = os.path.join(MLDSA65_DIR, signature_name)
+    if raises:
+        with pytest.raises(CoTError):
+            cotverify.verify_link_mldsa65_cot_signature(chain, build_link, unsigned_path, signature_path)
+    else:
+        cotverify.verify_link_mldsa65_cot_signature(chain, build_link, unsigned_path, signature_path)
+
+
+def test_default_mldsa65_public_keys_fail_closed(chain, build_link):
+    """Until real public keys are configured, verification must fail rather than pass."""
+    chain.context.config["verify_cot_signature"] = True
+    with pytest.raises(CoTError):
+        cotverify.verify_link_mldsa65_cot_signature(
+            chain, build_link, os.path.join(MLDSA65_DIR, "foo.json"), os.path.join(MLDSA65_DIR, "foo.json.generic-worker.mldsa65.sig")
+        )
+
+
 # verify_cot_signatures {{{1
-@pytest.mark.parametrize("ed25519_mock, raises", ((noop_sync, False), (die_sync, True)))
-def test_verify_link_cot_signature_bad_sig(chain, mocker, build_link, ed25519_mock, raises):
+@pytest.mark.parametrize(
+    "ed25519_mock, mldsa65_mock, raises",
+    (
+        (noop_sync, noop_sync, False),
+        (die_sync, noop_sync, True),
+        (noop_sync, die_sync, True),
+    ),
+)
+def test_verify_link_cot_signature_bad_sig(chain, mocker, build_link, ed25519_mock, mldsa65_mock, raises):
     mocker.patch.object(cotverify, "verify_link_ed25519_cot_signature", new=ed25519_mock)
+    mocker.patch.object(cotverify, "verify_link_mldsa65_cot_signature", new=mldsa65_mock)
     chain.links = [build_link]
     if raises:
         with pytest.raises(CoTError):
