@@ -150,6 +150,24 @@ class ScriptWorkerEd25519Error(CoTError):
         super(ScriptWorkerEd25519Error, self).__init__(msg)
 
 
+class ScriptWorkerMLDSA65Error(CoTError):
+    """Scriptworker ML-DSA-65 error.
+
+    Attributes:
+        exit_code (int): this is set to 5 (internal-error).
+
+    """
+
+    def __init__(self, msg: str):
+        """Initialize ScriptWorkerMLDSA65Error.
+
+        Args:
+            msg (string): the error message
+
+        """
+        super(ScriptWorkerMLDSA65Error, self).__init__(msg)
+
+
 class ConfigError(ScriptWorkerException):
     """Invalid configuration provided to scriptworker.
 
