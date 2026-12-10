@@ -21,6 +21,17 @@ Chain-of-Trust-enabled ``scriptworker`` workers have a valid ed25519 keypair.
 The pubkeys for trusted workerTypes are recorded in
 ``scriptworker.constants.ed25519_public_keys``.
 
+ML-DSA-65 keys
+~~~~~~~~~~~~~~
+
+Workers can also have an ML-DSA-65 (FIPS 204, post-quantum) keypair. When
+configured (``mldsa65_private_key_path`` for scriptworker; ``signingKeysDir``
+for generic-worker), the chain of trust artifact is additionally signed with
+it, and the detached signature uploaded as
+``public/chain-of-trust.json.mldsa65.sig``. Signatures use the FIPS 204
+context string ``taskcluster-chain-of-trust-v1``. The ed25519 signature is
+still produced, so forging a chain of trust artifact requires breaking both.
+
 Chain of Trust artifacts
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
