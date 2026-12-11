@@ -12,6 +12,7 @@ import os
 from scriptworker.client import validate_json_schema
 from scriptworker.ed25519 import ed25519_private_key_from_file
 from scriptworker.exceptions import ScriptWorkerException
+from scriptworker.mldsa65 import mldsa65_private_key_from_file, sign_mldsa65
 from scriptworker.utils import filepaths_in_dir, format_json, get_hash, load_json_or_yaml, write_to_file
 
 log = logging.getLogger(__name__)
@@ -122,4 +123,12 @@ def generate_cot(context, parent_path=None):
         ed25519_private_key = ed25519_private_key_from_file(context.config["ed25519_private_key_path"])
         ed25519_signature = ed25519_private_key.sign(body.encode("utf-8"))
         write_to_file(ed25519_signature_path, ed25519_signature, file_type="binary")
+        # Only sign with ML-DSA-65 if this worker has been given a key, so
+        # keys can be provisioned worker by worker. This is about producing
+        # the signature; verifying it is not optional once required.
+        if context.config["mldsa65_private_key_path"]:
+            mldsa65_signature_path = "{}.mldsa65.sig".format(unsigned_path)
+            mldsa65_private_key = mldsa65_private_key_from_file(context.config["mldsa65_private_key_path"])
+            mldsa65_signature = sign_mldsa65(mldsa65_private_key, body.encode("utf-8"))
+            write_to_file(mldsa65_signature_path, mldsa65_signature, file_type="binary")
     return body

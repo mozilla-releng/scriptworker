@@ -38,7 +38,7 @@ from scriptworker.config import apply_product_config, read_worker_creds
 from scriptworker.constants import DEFAULT_CONFIG, STATUSES
 from scriptworker.context import Context
 from scriptworker.ed25519 import ed25519_public_key_from_string, verify_ed25519_signature
-from scriptworker.exceptions import BaseDownloadError, CoTError, ScriptWorkerEd25519Error, ScriptWorkerTaskException
+from scriptworker.exceptions import BaseDownloadError, CoTError, ScriptWorkerEd25519Error, ScriptWorkerMLDSA65Error, ScriptWorkerTaskException
 from scriptworker.github import (
     GitHubRepository,
     extract_github_repo_full_name,
@@ -47,6 +47,7 @@ from scriptworker.github import (
     is_github_url,
 )
 from scriptworker.log import contextual_log_handler, get_chain_of_trust_log_filename
+from scriptworker.mldsa65 import mldsa65_public_key_from_string, verify_mldsa65_signature
 from scriptworker.task import (
     get_action_callback_name,
     get_and_check_tasks_for,
@@ -722,6 +723,7 @@ async def download_cot(chain):
         urls.append(unsigned_url)
         if chain.context.config["verify_cot_signature"]:
             urls.append(get_artifact_url(chain.context, task_id, "public/chain-of-trust.json.sig"))
+            urls.append(get_artifact_url(chain.context, task_id, "public/chain-of-trust.json.mldsa65.sig"))
 
         artifact_tasks.append(asyncio.ensure_future(download_artifacts(chain.context, urls, parent_dir=parent_dir, valid_artifact_task_ids=[task_id])))
 
@@ -933,10 +935,51 @@ def verify_link_ed25519_cot_signature(chain, link, unsigned_path, signature_path
     )
 
 
+def verify_link_mldsa65_cot_signature(chain, link, unsigned_path, signature_path):
+    """Verify the ML-DSA-65 signature of a chain of trust artifact populated in ``download_cot``.
+
+    The ML-DSA-65 (post-quantum) signature is required in addition to the
+    ed25519 signature, so that forging a chain of trust artifact requires
+    breaking both.
+
+    Args:
+        chain (ChainOfTrust): the chain of trust.
+        link (LinkOfTrust): the link to verify.
+        unsigned_path (str): the path to the chain of trust artifact.
+        signature_path (str): the path to its detached ML-DSA-65 signature.
+
+    Raises:
+        CoTError: on signature verification failure.
+
+    """
+    if not chain.context.config["verify_cot_signature"]:
+        return
+    log.debug("Verifying the {} {} {} ML-DSA-65 chain of trust signature".format(link.name, link.task_id, link.worker_impl))
+    signature = read_from_file(signature_path, file_type="binary", exception=CoTError)
+    binary_contents = read_from_file(unsigned_path, file_type="binary", exception=CoTError)
+    errors = []
+    public_keys = chain.context.config["mldsa65_public_keys"].get(link.worker_impl, [])
+    for key_string in public_keys:
+        try:
+            verify_mldsa65_signature(
+                mldsa65_public_key_from_string(key_string),
+                binary_contents,
+                signature,
+                "{} {}: {} ML-DSA-65 cot signature doesn't verify against {}...: %(exc)s".format(link.name, link.task_id, link.worker_impl, key_string[:16]),
+            )
+            log.debug("{} {}: ML-DSA-65 cot signature verified.".format(link.name, link.task_id))
+            return
+        except ScriptWorkerMLDSA65Error as exc:
+            errors.append(str(exc))
+    errors = errors or ["{} {}: no ML-DSA-65 public keys configured for worker_impl {}".format(link.name, link.task_id, link.worker_impl)]
+    raise CoTError("\n".join(errors))
+
+
 def verify_cot_signatures(chain):
     """Verify the signatures of the chain of trust artifacts populated in ``download_cot``.
 
-    Populate each link.cot with the chain of trust json body.
+    Each link must have valid ed25519 and ML-DSA-65 signatures. Populate each
+    link.cot with the chain of trust json body.
 
     Args:
         chain (ChainOfTrust): the chain of trust to add to.
@@ -949,6 +992,8 @@ def verify_cot_signatures(chain):
         unsigned_path = link.get_artifact_full_path("public/chain-of-trust.json")
         ed25519_signature_path = link.get_artifact_full_path("public/chain-of-trust.json.sig")
         verify_link_ed25519_cot_signature(chain, link, unsigned_path, ed25519_signature_path)
+        mldsa65_signature_path = link.get_artifact_full_path("public/chain-of-trust.json.mldsa65.sig")
+        verify_link_mldsa65_cot_signature(chain, link, unsigned_path, mldsa65_signature_path)
 
 
 # verify_task_in_task_graph {{{1

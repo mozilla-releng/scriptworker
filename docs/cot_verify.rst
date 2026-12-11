@@ -22,6 +22,17 @@ public keys to verify them.
 
 We keep the level 3 gecko pubkeys in ``scriptworker.constants.ed25519_public_keys``, as base64-encoded ascii strings. Once decoded, these are the seeds for the ed25519 public keys. These are tuples of valid keys, to allow for key rotation.
 
+ML-DSA-65 key management
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Every link must also have a valid ML-DSA-65 (post-quantum) signature,
+``public/chain-of-trust.json.mldsa65.sig``, in addition to its ed25519
+signature. We keep the level 3 ML-DSA-65 public keys in
+``scriptworker.constants.mldsa65_public_keys``, as base64-encoded raw public
+keys, per worker implementation, again as tuples to allow for key rotation.
+Signatures are verified with the FIPS 204 context string
+``taskcluster-chain-of-trust-v1``.
+
 Building the chain
 ~~~~~~~~~~~~~~~~~~
 
