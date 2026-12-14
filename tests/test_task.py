@@ -208,6 +208,14 @@ def test_get_triggered_by(user):
     assert swtask.get_triggered_by(task, "MOBILE") == user
 
 
+@pytest.mark.parametrize("comment", (None, "", "ci"))
+def test_get_taskcluster_comment(comment):
+    task = {"payload": {"env": {}}}
+    if comment is not None:
+        task["payload"]["env"]["ADHOC_TASKCLUSTER_COMMENT"] = comment
+    assert swtask.get_taskcluster_comment(task, "ADHOC") == comment
+
+
 @pytest.mark.parametrize("pull_request_number", (None, 1))
 def test_get_pull_request_number(pull_request_number):
     task = {"payload": {"env": {}}}
@@ -350,6 +358,22 @@ def test_is_try(task, source_env_prefix):
 @pytest.mark.parametrize(
     "task, has_commit_landed, raises, expected",
     (
+        (
+            {
+                "extra": {"tasks_for": "github-issue-comment"},
+                "metadata": {"source": "https://github.com/mozilla-mobile/some-repo/raw/somerevision/.taskcluster.yml"},
+                "payload": {
+                    "env": {
+                        "MOBILE_HEAD_REPOSITORY": "https://github.com/mozilla-mobile/some-repo",
+                        "MOBILE_HEAD_REF": "refs/heads/main",
+                        "MOBILE_HEAD_REV": "somerevision",
+                    }
+                },
+            },
+            True,
+            False,
+            True,
+        ),
         (
             {
                 "payload": {},

@@ -304,6 +304,22 @@ def get_triggered_by(task, source_env_prefix):
     return _extract_from_env_in_payload(task, source_env_prefix + "_TRIGGERED_BY")
 
 
+def get_taskcluster_comment(task, source_env_prefix):
+    """Get the parsed Taskcluster comment that triggered the graph.
+
+    Args:
+        task (dict): the task definition to inspect.
+        source_env_prefix (str): The environment variable prefix that is used
+            to get repository information.
+
+    Returns:
+        str: the parsed comment that triggered the graph.
+        None: if not defined for this task.
+
+    """
+    return _extract_from_env_in_payload(task, source_env_prefix + "_TASKCLUSTER_COMMENT")
+
+
 def get_pull_request_number(task, source_env_prefix):
     """Get what Github pull request created the graph.
 
@@ -513,7 +529,7 @@ async def is_pull_request(context, task, check_landed=True):
 
     This checks for the following things::
 
-        * ``task.extra.env.tasks_for`` is "github-pull-request" or "github-pull-request-untrusted"
+        * ``task.extra.tasks_for`` is "github-pull-request", "github-pull-request-untrusted", or "github-issue-comment"
         * ``task.payload.env.<source_env_prefix>_HEAD_REPOSITORY`` doesn't come from an official repo
         * ``task.metadata.source`` doesn't come from an official repo, either
         * if ``check_landed``: ``<source_env_prefix>_HEAD_REV`` isn't reachable from
@@ -541,7 +557,7 @@ async def is_pull_request(context, task, check_landed=True):
     """
     source_env_prefix = context.config["source_env_prefix"]
     tasks_for = task.get("extra", {}).get("tasks_for")
-    conditions = [tasks_for in ("github-pull-request", "github-pull-request-untrusted")]
+    conditions = [tasks_for in ("github-pull-request", "github-pull-request-untrusted", "github-issue-comment")]
 
     metadata_source_url = task["metadata"].get("source", "")
     repo_from_source_url, _ = extract_github_repo_and_revision_from_source_url(metadata_source_url)

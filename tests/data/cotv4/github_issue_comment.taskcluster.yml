@@ -1,0 +1,34 @@
+# Trimmed from adhoc-signing: comment-triggered CI runs untrusted PR code.
+version: 1
+tasks:
+  - $if: 'tasks_for == "github-issue-comment" && event.action == "created" && event.taskcluster_comment == "ci"'
+    then:
+      taskId: '${as_slugid("decision_task")}'
+      taskGroupId: '${as_slugid("decision_task")}'
+      schedulerId: adhoc-level-1
+      provisionerId: adhoc-1
+      workerType: decision
+      created: {$fromNow: ''}
+      deadline: {$fromNow: '1 day'}
+      expires: {$fromNow: '1 year 1 second'}
+      metadata:
+        name: Decision Task
+        description: Create the task graph
+        owner: '${event.pull_request.head.user.login}@users.noreply.github.com'
+        source: '${event.pull_request.head.repo.html_url}/raw/${event.pull_request.head.sha}/.taskcluster.yml'
+      scopes:
+        - 'assume:repo:github.com/${event.pull_request.base.repo.full_name}:pull-request'
+      payload:
+        image: mozillareleases/taskgraph:decision
+        env:
+          ADHOC_BASE_REPOSITORY: '${event.pull_request.base.repo.html_url}'
+          ADHOC_BASE_REF: '${event.pull_request.base.ref}'
+          ADHOC_BASE_REV: '${event.pull_request.base.sha}'
+          ADHOC_HEAD_REPOSITORY: '${event.pull_request.head.repo.html_url}'
+          ADHOC_HEAD_REF: '${event.pull_request.head.ref}'
+          ADHOC_HEAD_REV: '${event.pull_request.head.sha}'
+          ADHOC_PULL_REQUEST_NUMBER: '${event.issue.number}'
+          ADHOC_TASKCLUSTER_COMMENT: '${event.taskcluster_comment}'
+        command: ['taskgraph', 'decision', '--tasks-for=github-pull-request']
+      extra:
+        tasks_for: '${tasks_for}'

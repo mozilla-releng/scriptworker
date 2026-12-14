@@ -20,7 +20,8 @@ import scriptworker.context as swcontext
 import scriptworker.cot.verify as cotverify
 import scriptworker.task as swtask
 from scriptworker.artifacts import get_single_upstream_artifact_full_path
-from scriptworker.constants import STATUSES
+from scriptworker.config import apply_product_config, get_unfrozen_copy
+from scriptworker.constants import DEFAULT_CONFIG, STATUSES
 from scriptworker.exceptions import CoTError, DownloadError, ScriptWorkerTaskException
 from scriptworker.utils import load_json_or_yaml, makedirs, read_from_file
 
@@ -1451,6 +1452,8 @@ async def test_get_additional_git_action_jsone_context(github_action_link):
     "extra_env,extra_repo_definition,expected_use_parent,latest_head_sha,tasks_for",
     (
         pytest.param({}, {"fork": True}, True, "somerevision", "github-pull-request", id="fork with different base repo"),
+        pytest.param({"MOBILE_TASKCLUSTER_COMMENT": "ci"}, {"fork": True}, True, "someotherrevision", "github-issue-comment", id="comment on fork"),
+        pytest.param({"MOBILE_TASKCLUSTER_COMMENT": "ci"}, {"fork": False}, False, "somerevision", "github-issue-comment", id="comment on same repo"),
         pytest.param({}, {"fork": False}, False, "somerevision", "github-pull-request", id="no fork with different base repo"),
         pytest.param(
             {"MOBILE_BASE_REPOSITORY": "https://github.com/JohanLorenzo/reference-browser"},
@@ -1514,7 +1517,7 @@ async def test_populate_jsone_context_github_pull_request(
     github_repo_mock.get_pull_request = get_pull_request_mock
     github_repo_class_mock = mocker.patch.object(cotverify, "GitHubRepository", return_value=github_repo_mock)
 
-    [context] = await cotverify.populate_jsone_context(
+    contexts = await cotverify.populate_jsone_context(
         mobile_chain_pull_request, mobile_github_pull_request_link, mobile_github_pull_request_link, tasks_for=tasks_for
     )
 
@@ -1526,8 +1529,9 @@ async def test_populate_jsone_context_github_pull_request(
     else:
         assert len(github_repo_class_mock.call_args_list) == 1
 
-    del context["as_slugid"]
-    assert context == {
+    for context in contexts:
+        del context["as_slugid"]
+    expected = {
         "event": {
             "action": "synchronize",
             "repository": {
@@ -1562,6 +1566,16 @@ async def test_populate_jsone_context_github_pull_request(
         "taskId": None,
         "tasks_for": tasks_for,
     }
+
+    if tasks_for == "github-issue-comment":
+        del expected["event"]["sender"]
+        expected["event"].update(taskcluster_comment="ci", issue={"number": 1234})
+        expected = [deepcopy(expected) for _ in ("created", "edited")]
+        expected[0]["event"]["action"] = "created"
+        expected[1]["event"]["action"] = "edited"
+    else:
+        expected = [expected]
+    assert contexts == expected
 
 
 @pytest.mark.asyncio
@@ -1681,6 +1695,73 @@ async def test_broken_action_context_and_template(chain, mocker):
 
     with pytest.raises(CoTError, match="Unknown action kind .BROKEN BROKEN BROKEN"):
         await cotverify.get_action_context_and_template(chain, link, decision_link, "action")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("comment", (None, ""))
+async def test_github_issue_comment_missing_comment(mocker, mobile_chain, mobile_github_pull_request_link, comment):
+    link = mobile_github_pull_request_link
+    if comment is not None:
+        link.task["payload"]["env"]["MOBILE_TASKCLUSTER_COMMENT"] = comment
+    pr_context_mock = mocker.patch.object(cotverify, "_get_additional_github_pull_request_jsone_context", new=AsyncMock())
+    with pytest.raises(CoTError, match="MOBILE_TASKCLUSTER_COMMENT"):
+        await cotverify.populate_jsone_context(mobile_chain, link, link, tasks_for="github-issue-comment")
+    pr_context_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("comment", ("ci", "foo"))
+@pytest.mark.parametrize("action", ("created", "edited"))
+async def test_verify_parent_task_definition_github_issue_comment(mocker, chain, comment, action):
+    config = get_unfrozen_copy(DEFAULT_CONFIG)
+    config["cot_product"] = "adhoc"
+    chain.context.config.update(apply_product_config(config))
+    link = cotverify.LinkOfTrust(chain.context, "decision", "decision_task_id")
+    link.task = load_json_or_yaml(os.path.join(COTV4_DIR, "decision_github_issue_comment.json"), is_path=True)
+    link.task["payload"]["env"]["ADHOC_TASKCLUSTER_COMMENT"] = comment
+    chain.links = [link]
+
+    class MockedGitHubRepository:
+        def __init__(self, context, owner, repo):
+            assert (owner, repo) in (("contributor", "adhoc-signing"), ("mozilla-releng", "adhoc-signing"))
+
+        async def get_definition(self):
+            return {"fork": True, "parent": {"owner": {"login": "mozilla-releng"}, "name": "adhoc-signing"}}
+
+        async def get_pull_request(self, number):
+            assert number == 1234
+            return {
+                "number": number,
+                "base": {
+                    "ref": "main",
+                    "sha": "latest-base",
+                    "repo": {
+                        "html_url": "https://github.com/mozilla-releng/adhoc-signing",
+                        "full_name": "mozilla-releng/adhoc-signing",
+                    },
+                },
+                "head": {
+                    "ref": "ci-branch",
+                    "sha": "latest-head",
+                    "user": {"login": "contributor"},
+                    "repo": {
+                        "html_url": "https://github.com/contributor/adhoc-signing",
+                    },
+                },
+            }
+
+        async def get_file_contents(self, path, ref=None):
+            assert path == ".taskcluster.yml"
+            assert ref == "headrev"
+            tmpl = read_from_file(os.path.join(COTV4_DIR, "github_issue_comment.taskcluster.yml"))
+            return tmpl.replace('event.action == "created"', f'event.action == "{action}"')
+
+    mocker.patch.object(cotverify, "GitHubRepository", new=MockedGitHubRepository)
+    if comment == "ci":
+        await cotverify.verify_parent_task_definition(chain, link)
+    else:
+        with pytest.raises(CoTError, match="doesn't match any rebuilt definition"):
+            await cotverify.verify_parent_task_definition(chain, link)
 
 
 # verify_parent_task_definition {{{1
