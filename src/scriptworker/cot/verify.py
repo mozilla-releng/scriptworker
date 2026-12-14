@@ -64,6 +64,7 @@ from scriptworker.task import (
     get_repo,
     get_revision,
     get_task_id,
+    get_taskcluster_comment,
     get_triggered_by,
     get_worker_pool_id,
     is_action,
@@ -1278,6 +1279,26 @@ async def _get_additional_github_pull_request_jsone_context(decision_link):
     }
 
 
+async def _get_additional_github_issue_comment_jsone_context(decision_link):
+    """Rebuild the GitHub context for a newly created Taskcluster comment.
+
+    CoT cannot know who commented, so event.sender remains the PR author.
+    Templates must not rely on event.sender or event.comment for
+    github-issue-comment tasks.
+    """
+    jsone_context = await _get_additional_github_pull_request_jsone_context(decision_link)
+    task = decision_link.task
+    source_env_prefix = decision_link.context.config["source_env_prefix"]
+    comment = get_taskcluster_comment(task, source_env_prefix)
+    if not comment:
+        raise CoTError(f"Missing or empty {source_env_prefix}_TASKCLUSTER_COMMENT in decision task payload.env")
+    event = jsone_context["event"]
+    event["action"] = "created"
+    event["taskcluster_comment"] = comment
+    event["issue"] = {"number": int(event["pull_request"]["number"])}
+    return jsone_context
+
+
 async def _get_additional_github_push_jsone_context(decision_link):
     context = decision_link.context
     source_env_prefix = context.config["source_env_prefix"]
@@ -1405,6 +1426,8 @@ async def populate_jsone_context(chain, parent_link, decision_link, tasks_for):
             jsone_context.update(await _get_additional_git_action_jsone_context(decision_link, parent_link))
         elif tasks_for in ("github-pull-request", "github-pull-request-untrusted"):
             jsone_context.update(await _get_additional_github_pull_request_jsone_context(decision_link))
+        elif tasks_for == "github-issue-comment":
+            jsone_context.update(await _get_additional_github_issue_comment_jsone_context(decision_link))
         elif tasks_for == "github-push":
             jsone_context.update(await _get_additional_github_push_jsone_context(decision_link))
         else:
