@@ -64,6 +64,7 @@ from scriptworker.task import (
     get_repo,
     get_revision,
     get_task_id,
+    get_taskcluster_comment,
     get_triggered_by,
     get_worker_pool_id,
     is_action,
@@ -1282,6 +1283,33 @@ async def _get_additional_github_pull_request_jsone_context(decision_link):
     return [jsone_context]
 
 
+async def _get_additional_github_issue_comment_jsone_context(decision_link):
+    """Rebuild the GitHub context for a Taskcluster comment.
+
+    CoT cannot know who commented, so event.sender is omitted. Templates must
+    not rely on event.sender or event.comment for github-issue-comment tasks.
+
+    Taskcluster triggers on both created and edited comments, and CoT cannot
+    tell which one it was, so a context is returned for each.
+    """
+    source_env_prefix = decision_link.context.config["source_env_prefix"]
+    comment = get_taskcluster_comment(decision_link.task, source_env_prefix)
+    if not comment:
+        raise CoTError(f"Missing or empty {source_env_prefix}_TASKCLUSTER_COMMENT in decision task payload.env")
+    [jsone_context] = await _get_additional_github_pull_request_jsone_context(decision_link)
+    event = jsone_context["event"]
+    del event["sender"]
+    event["taskcluster_comment"] = comment
+    event["issue"] = {"number": event["pull_request"]["number"]}
+
+    jsone_contexts = []
+    for action in ("created", "edited"):
+        candidate = deepcopy(jsone_context)
+        candidate["event"]["action"] = action
+        jsone_contexts.append(candidate)
+    return jsone_contexts
+
+
 async def _get_additional_github_push_jsone_context(decision_link):
     context = decision_link.context
     source_env_prefix = context.config["source_env_prefix"]
@@ -1414,6 +1442,8 @@ async def populate_jsone_context(chain, parent_link, decision_link, tasks_for):
             additional_contexts = await _get_additional_git_action_jsone_context(decision_link, parent_link)
         elif tasks_for in ("github-pull-request", "github-pull-request-untrusted"):
             additional_contexts = await _get_additional_github_pull_request_jsone_context(decision_link)
+        elif tasks_for == "github-issue-comment":
+            additional_contexts = await _get_additional_github_issue_comment_jsone_context(decision_link)
         elif tasks_for == "github-push":
             additional_contexts = await _get_additional_github_push_jsone_context(decision_link)
         else:

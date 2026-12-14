@@ -498,7 +498,7 @@ DEFAULT_CONFIG: immutabledict[str, Any] = immutabledict(
             {
                 "by-cot-product": immutabledict(
                     {
-                        "adhoc": ("action", "github-pull-request", "github-push"),
+                        "adhoc": ("action", "github-issue-comment", "github-pull-request", "github-push"),
                         "app-services": (
                             "action",
                             "cron",
@@ -567,6 +567,7 @@ DEFAULT_CONFIG: immutabledict[str, Any] = immutabledict(
                         "xpi": (
                             "action",
                             "cron",
+                            "github-issue-comment",
                             "github-pull-request",
                             "github-push",
                             "github-release",
