@@ -1103,7 +1103,7 @@ async def _get_additional_hg_action_jsone_context(parent_link, decision_link):
     jsone_context = deepcopy(parent_link.task["extra"]["action"]["context"])
     jsone_context["parameters"] = parameters
     jsone_context["task"] = None
-    return jsone_context
+    return [jsone_context]
 
 
 async def _get_additional_hgpush_info(decision_link):
@@ -1141,7 +1141,7 @@ async def _get_additional_hg_push_jsone_context(parent_link, decision_link):
                 decision_link.name, decision_comment, push_comment
             )
         )
-    return {
+    jsone_context = {
         "push": {
             "base_revision": pushinfo["base_rev"],
             "revision": rev,
@@ -1151,6 +1151,7 @@ async def _get_additional_hg_push_jsone_context(parent_link, decision_link):
             "pushdate": pushinfo["date"],
         }
     }
+    return [jsone_context]
 
 
 async def _get_additional_github_releases_jsone_context(decision_link):
@@ -1169,7 +1170,7 @@ async def _get_additional_github_releases_jsone_context(decision_link):
     #
     # [1] https://developer.github.com/v3/repos/releases/#get-a-single-release
     # [2] https://developer.github.com/v3/activity/events/types/#releaseevent
-    return {
+    jsone_context = {
         "event": {
             "action": "published",
             "repository": {
@@ -1188,6 +1189,7 @@ async def _get_additional_github_releases_jsone_context(decision_link):
             "sender": {"login": release_data["author"]["login"]},
         }
     }
+    return [jsone_context]
 
 
 async def _get_additional_git_cron_jsone_context(decision_link):
@@ -1206,7 +1208,7 @@ async def _get_additional_git_cron_jsone_context(decision_link):
 
     # Different projects have different cron contexts. We provide the union of the two
     # contexts to handle both cases.
-    return {
+    jsone_context = {
         "cron": load_json_or_yaml(decision_link.task["extra"]["cron"]),
         # Non-taskgraph Cron context mocks a GitHub release one. However, there
         # is no GitHub API to call since this is built on Taskcluster.
@@ -1227,10 +1229,11 @@ async def _get_additional_git_cron_jsone_context(decision_link):
         "repository": {"url": repo, "project": repo_name, "level": await get_scm_level(decision_link.context, repo_name, branch), "type": "git"},
         "push": {"revision": revision, "branch": branch},
     }
+    return [jsone_context]
 
 
 async def _get_additional_git_action_jsone_context(decision_link, parent_link):
-    return deepcopy(parent_link.task["extra"]["action"]["context"])
+    return [deepcopy(parent_link.task["extra"]["action"]["context"])]
 
 
 async def _get_additional_github_pull_request_jsone_context(decision_link):
@@ -1267,7 +1270,7 @@ async def _get_additional_github_pull_request_jsone_context(decision_link):
     # another PR altogether, upstream of one from the latest revision of the PR.
     pull_request_data["head"]["sha"] = get_head_revision(task, source_env_prefix)
 
-    return {
+    jsone_context = {
         "event": {
             # TODO: Expose the action that triggered the graph in payload.env
             "action": "synchronize",
@@ -1276,6 +1279,7 @@ async def _get_additional_github_pull_request_jsone_context(decision_link):
             "sender": {"login": pull_request_data["head"]["user"]["login"]},
         }
     }
+    return [jsone_context]
 
 
 async def _get_additional_github_push_jsone_context(decision_link):
@@ -1314,7 +1318,7 @@ async def _get_additional_github_push_jsone_context(decision_link):
     # [1] https://developer.github.com/v3/repos/commits/#get-a-single-commit
     # [2] https://developer.github.com/v3/activity/events/types/#pushevent
 
-    return {
+    jsone_context = {
         "event": {
             "before": get_base_revision(task, source_env_prefix),
             "after": commit_hash,
@@ -1331,6 +1335,7 @@ async def _get_additional_github_push_jsone_context(decision_link):
             "sender": {"login": committer_login},
         }
     }
+    return [jsone_context]
 
 
 async def _get_additional_hg_cron_jsone_context(parent_link, decision_link):
@@ -1351,15 +1356,19 @@ async def _get_additional_hg_cron_jsone_context(parent_link, decision_link):
         "pushlog_id": pushinfo["id"],
         "pushdate": pushinfo["date"],
     }
-    return jsone_context
+    return [jsone_context]
 
 
 # populate_jsone_context {{{1
 async def populate_jsone_context(chain, parent_link, decision_link, tasks_for):
-    """Populate the json-e context to rebuild ``parent_link``'s task definition.
+    """Populate the json-e contexts to rebuild ``parent_link``'s task definition.
 
-    This defines the context that `.taskcluster.yml` expects to be rendered
+    This defines the contexts that `.taskcluster.yml` expects to be rendered
     with.  See comments at the top of that file for details.
+
+    Usually there is exactly one context. There may be several when CoT can't
+    determine from the decision task which of a handful of events triggered
+    it; the runtime task definition must then match a render of any of them.
 
     Args:
         chain (ChainOfTrust): the chain of trust to add to.
@@ -1372,7 +1381,7 @@ async def populate_jsone_context(chain, parent_link, decision_link, tasks_for):
         CoTError, KeyError, ValueError: on failure.
 
     Returns:
-        dict: the json-e context.
+        list: the candidate json-e contexts (dicts).
 
     """
     task_ids = {"default": parent_link.task_id, "decision": decision_link.task_id}
@@ -1398,15 +1407,15 @@ async def populate_jsone_context(chain, parent_link, decision_link, tasks_for):
 
     if cot_product_type == "github":
         if tasks_for == "github-release":
-            jsone_context.update(await _get_additional_github_releases_jsone_context(decision_link))
+            additional_contexts = await _get_additional_github_releases_jsone_context(decision_link)
         elif tasks_for == "cron":
-            jsone_context.update(await _get_additional_git_cron_jsone_context(decision_link))
+            additional_contexts = await _get_additional_git_cron_jsone_context(decision_link)
         elif tasks_for in ("action", "pr-action"):
-            jsone_context.update(await _get_additional_git_action_jsone_context(decision_link, parent_link))
+            additional_contexts = await _get_additional_git_action_jsone_context(decision_link, parent_link)
         elif tasks_for in ("github-pull-request", "github-pull-request-untrusted"):
-            jsone_context.update(await _get_additional_github_pull_request_jsone_context(decision_link))
+            additional_contexts = await _get_additional_github_pull_request_jsone_context(decision_link)
         elif tasks_for == "github-push":
-            jsone_context.update(await _get_additional_github_push_jsone_context(decision_link))
+            additional_contexts = await _get_additional_github_push_jsone_context(decision_link)
         else:
             raise CoTError('Unknown tasks_for "{}" for github cot_product "{}"!'.format(tasks_for, chain.context.config["cot_product"]))
     elif cot_product_type == "hg":
@@ -1419,22 +1428,23 @@ async def populate_jsone_context(chain, parent_link, decision_link, tasks_for):
         }
 
         if tasks_for == "action":
-            jsone_context.update(await _get_additional_hg_action_jsone_context(parent_link, decision_link))
+            additional_contexts = await _get_additional_hg_action_jsone_context(parent_link, decision_link)
         elif tasks_for == "hg-push":
-            jsone_context.update(await _get_additional_hg_push_jsone_context(parent_link, decision_link))
             jsone_context["repository"]["type"] = "hg"
+            additional_contexts = await _get_additional_hg_push_jsone_context(parent_link, decision_link)
         elif tasks_for == "cron":
-            jsone_context.update(await _get_additional_hg_cron_jsone_context(parent_link, decision_link))
             jsone_context["repository"]["type"] = "hg"
+            additional_contexts = await _get_additional_hg_cron_jsone_context(parent_link, decision_link)
         else:
             raise CoTError('Unknown tasks_for "{}" for hg cot_product "{}"!'.format(tasks_for, chain.context.config["cot_product"]))
     else:
         raise CoTError('Unknown cot_product_type "{}" for cot_product "{}"!'.format(cot_product_type, chain.context.config["cot_product"]))
 
-    log.debug("{} json-e context:".format(parent_link.name))
+    jsone_contexts = [{**deepcopy(jsone_context), **additional_context} for additional_context in additional_contexts]
+    log.debug("{} json-e contexts:".format(parent_link.name))
     # format_json() breaks on lambda values; use pprint.pformat here.
-    log.debug(pprint.pformat(jsone_context))
-    return jsone_context
+    log.debug(pprint.pformat(jsone_contexts))
+    return jsone_contexts
 
 
 # get_in_tree_template {{{1
@@ -1570,14 +1580,14 @@ async def get_action_context_and_template(chain, parent_link, decision_link, tas
         tasks_for (str): the reason the parent link was created (action or pr-action)
 
     Returns:
-        (dict, dict): the json-e context and template.
+        (list, dict): the candidate json-e contexts and the template.
 
     """
     actions_path = decision_link.get_artifact_full_path("public/actions.json")
     all_actions = load_json_or_yaml(actions_path, is_path=True)["actions"]
     action_name = get_action_callback_name(parent_link.task)
     action_defn = _get_action_from_actions_json(all_actions, action_name)
-    jsone_context = await populate_jsone_context(chain, parent_link, decision_link, tasks_for)
+    decision_contexts = await populate_jsone_context(chain, parent_link, decision_link, tasks_for)
 
     if action_defn.get("kind") != "hook":
         raise CoTError(
@@ -1594,14 +1604,17 @@ async def get_action_context_and_template(chain, parent_link, decision_link, tas
     # https://firefox-ci-tc.services.mozilla.com/docs/reference/core/hooks/firing-hooks#triggerhook
     # This is created by working backward from the json-e context the
     # .taskcluster.yml expects
-    jsone_context = {
-        "payload": _render_action_hook_payload(action_defn, jsone_context, parent_link),
-        "taskId": parent_link.task_id,
-        "now": jsone_context["now"],
-        "as_slugid": jsone_context["as_slugid"],
-        "clientId": jsone_context.get("clientId"),
-    }
-    return jsone_context, tmpl
+    jsone_contexts = [
+        {
+            "payload": _render_action_hook_payload(action_defn, jsone_context, parent_link),
+            "taskId": parent_link.task_id,
+            "now": jsone_context["now"],
+            "as_slugid": jsone_context["as_slugid"],
+            "clientId": jsone_context.get("clientId"),
+        }
+        for jsone_context in decision_contexts
+    ]
+    return jsone_contexts, tmpl
 
 
 # get_jsone_context_and_template {{{1
@@ -1616,17 +1629,17 @@ async def get_jsone_context_and_template(chain, parent_link, decision_link, task
             hg-push, action)
 
     Returns:
-        (dict, dict): the json-e context and template.
+        (list, dict): the candidate json-e contexts and the template.
 
     """
     if tasks_for in ("action", "pr-action"):
-        jsone_context, tmpl = await get_action_context_and_template(chain, parent_link, decision_link, tasks_for)
+        jsone_contexts, tmpl = await get_action_context_and_template(chain, parent_link, decision_link, tasks_for)
     else:
-        tmpl, jsone_context = await asyncio.gather(
+        tmpl, jsone_contexts = await asyncio.gather(
             get_in_tree_template(decision_link),
             populate_jsone_context(chain, parent_link, decision_link, tasks_for),
         )
-    return jsone_context, tmpl
+    return jsone_contexts, tmpl
 
 
 # verify_parent_task_definition {{{1
@@ -1643,6 +1656,9 @@ async def verify_parent_task_definition(chain, parent_link):
     task, they're the same task. If ``parent_link`` is an action task, this
     will reference the decision task that the action task is based off of.
 
+    The template is rendered once per candidate json-e context, and the
+    runtime task definition must match a task from any of the renders.
+
     Args:
         chain (ChainOfTrust): the chain of trust to add to.
         parent_link (LinkOfTrust): the parent link to test.
@@ -1655,10 +1671,13 @@ async def verify_parent_task_definition(chain, parent_link):
     decision_link = chain.get_link(parent_link.decision_task_id)
     try:
         tasks_for = get_and_check_tasks_for(chain.context, parent_link.task, "{} {}: ".format(parent_link.name, parent_link.task_id))
-        jsone_context, tmpl = await get_jsone_context_and_template(chain, parent_link, decision_link, tasks_for)
-        rebuilt_definitions = jsone.render(tmpl, jsone_context)
-        if tasks_for in ("action", "pr-action"):
-            check_and_update_action_task_group_id(parent_link, decision_link, rebuilt_definitions)
+        jsone_contexts, tmpl = await get_jsone_context_and_template(chain, parent_link, decision_link, tasks_for)
+        rebuilt_definitions = {"tasks": []}
+        for jsone_context in jsone_contexts:
+            rendered = jsone.render(tmpl, jsone_context)
+            if tasks_for in ("action", "pr-action"):
+                check_and_update_action_task_group_id(parent_link, decision_link, rendered)
+            rebuilt_definitions["tasks"].extend(rendered["tasks"])
     except jsone.JSONTemplateError as e:
         log.exception("JSON-e error while rebuilding {} task definition!".format(parent_link.name))
         raise CoTError("JSON-e error while rebuilding {} task definition: {}".format(parent_link.name, str(e)))

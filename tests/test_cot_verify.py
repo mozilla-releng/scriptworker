@@ -1234,7 +1234,7 @@ async def test_populate_jsone_context_gecko_trees(mocker, chain, decision_link, 
         with pytest.raises(CoTError, match="Unknown tasks_for"):
             await cotverify.populate_jsone_context(chain, link, link, tasks_for=tasks_for)
     else:
-        context = await cotverify.populate_jsone_context(chain, link, link, tasks_for=tasks_for)
+        [context] = await cotverify.populate_jsone_context(chain, link, link, tasks_for=tasks_for)
         del context["as_slugid"]
         assert context == expected
 
@@ -1250,7 +1250,7 @@ async def test_populate_jsone_context_github_release(mocker, mobile_chain, mobil
     github_repo_mock.get_release = get_release_mock
     github_repo_class_mock = mocker.patch.object(cotverify, "GitHubRepository", return_value=github_repo_mock)
 
-    context = await cotverify.populate_jsone_context(mobile_chain, mobile_github_release_link, mobile_github_release_link, tasks_for="github-release")
+    [context] = await cotverify.populate_jsone_context(mobile_chain, mobile_github_release_link, mobile_github_release_link, tasks_for="github-release")
 
     github_repo_class_mock.assert_called_once_with(ANY, "mozilla-mobile", "reference-browser")
     del context["as_slugid"]
@@ -1284,7 +1284,7 @@ async def test_populate_jsone_context_git_cron(mocker, mobile_chain, mobile_cron
     if has_triggered_by:
         mobile_cron_link.task["payload"]["env"]["MOBILE_TRIGGERED_BY"] = "TaskclusterHook"
 
-    context = await cotverify.populate_jsone_context(mobile_chain, mobile_cron_link, mobile_cron_link, tasks_for="cron")
+    [context] = await cotverify.populate_jsone_context(mobile_chain, mobile_cron_link, mobile_cron_link, tasks_for="cron")
     del context["as_slugid"]
     assert context == {
         "cron": {"task_id": "cron-task-id"},
@@ -1330,7 +1330,7 @@ async def test_populate_jsone_context_github_push(mocker, mobile_chain, mobile_g
     github_repo_mock.get_commit = get_commit_mock
     github_repo_class_mock = mocker.patch.object(cotverify, "GitHubRepository", return_value=github_repo_mock)
 
-    context = await cotverify.populate_jsone_context(mobile_chain, mobile_github_push_link, mobile_github_push_link, tasks_for="github-push")
+    [context] = await cotverify.populate_jsone_context(mobile_chain, mobile_github_push_link, mobile_github_push_link, tasks_for="github-push")
 
     github_repo_class_mock.assert_called_once_with(ANY, "mozilla-mobile", "reference-browser")
     del context["as_slugid"]
@@ -1372,7 +1372,7 @@ async def test_populate_jsone_context_firefox_github_push(mocker, chain, firefox
     github_repo_mock.get_commit = get_commit_mock
     github_repo_class_mock = mocker.patch.object(cotverify, "GitHubRepository", return_value=github_repo_mock)
 
-    context = await cotverify.populate_jsone_context(chain, firefox_github_push_link, firefox_github_push_link, tasks_for="github-push")
+    [context] = await cotverify.populate_jsone_context(chain, firefox_github_push_link, firefox_github_push_link, tasks_for="github-push")
 
     github_repo_class_mock.assert_called_once_with(chain.context, "mozilla-firefox", "firefox")
     del context["as_slugid"]
@@ -1406,7 +1406,7 @@ async def test_populate_jsone_context_firefox_git_cron(mocker, chain, firefox_gi
 
     mocker.patch.object(cotverify, "get_scm_level", get_scm_level)
 
-    context = await cotverify.populate_jsone_context(chain, firefox_git_cron_link, firefox_git_cron_link, tasks_for="cron")
+    [context] = await cotverify.populate_jsone_context(chain, firefox_git_cron_link, firefox_git_cron_link, tasks_for="cron")
     del context["as_slugid"]
     assert context == {
         "cron": {"task_id": "cron-task-id"},
@@ -1431,7 +1431,7 @@ async def test_populate_jsone_context_firefox_git_cron(mocker, chain, firefox_gi
 
 @pytest.mark.asyncio
 async def test_get_additional_git_action_jsone_context(github_action_link):
-    jsone_context = await cotverify._get_additional_git_action_jsone_context(None, github_action_link)
+    [jsone_context] = await cotverify._get_additional_git_action_jsone_context(None, github_action_link)
     assert jsone_context == {
         "taskGroupId": "decision_task_id",
         "taskId": None,
@@ -1514,7 +1514,7 @@ async def test_populate_jsone_context_github_pull_request(
     github_repo_mock.get_pull_request = get_pull_request_mock
     github_repo_class_mock = mocker.patch.object(cotverify, "GitHubRepository", return_value=github_repo_mock)
 
-    context = await cotverify.populate_jsone_context(
+    [context] = await cotverify.populate_jsone_context(
         mobile_chain_pull_request, mobile_github_pull_request_link, mobile_github_pull_request_link, tasks_for=tasks_for
     )
 
@@ -1575,7 +1575,7 @@ async def test_populate_jsone_context_fail(mobile_chain, mobile_github_release_l
 
 @pytest.mark.asyncio
 async def test_populate_jsone_context_github_action(mocker, mobile_chain, mobile_github_push_link, github_action_link):
-    context = await cotverify.populate_jsone_context(mobile_chain, github_action_link, mobile_github_push_link, tasks_for="action")
+    [context] = await cotverify.populate_jsone_context(mobile_chain, github_action_link, mobile_github_push_link, tasks_for="action")
     del context["as_slugid"]
     assert context == {
         "now": "2019-10-21T23:36:07.490Z",
@@ -1641,17 +1641,17 @@ async def test_get_action_context_and_template(
 
     chain.links = list(set([decision_link, link]))
 
-    result = await cotverify.get_action_context_and_template(chain, link, decision_link, "action")
-    log.info("result:\n{}".format(result))
+    [context], template = await cotverify.get_action_context_and_template(chain, link, decision_link, "action")
+    log.info("context:\n{}\ntemplate:\n{}".format(context, template))
     with open(expected_template_path) as fh:
         fake_template = json.load(fh)
-    assert result[1] == fake_template
+    assert template == fake_template
     # can't easily compare a lambda
-    if "as_slugid" in result[0]:
-        del result[0]["as_slugid"]
+    if "as_slugid" in context:
+        del context["as_slugid"]
     with open(expected_context_path) as fh:
         fake_context = json.load(fh)
-    assert result[0] == fake_context
+    assert context == fake_context
 
 
 @pytest.mark.asyncio
@@ -1925,7 +1925,7 @@ async def test_unknown_action_kind(chain):
 @pytest.mark.asyncio
 async def test_populate_jsone_context_github_pr_action(mobile_chain, github_pr_action_link, mobile_github_push_link):
     """Test that pr-action jsone context is populated correctly."""
-    context = await cotverify.populate_jsone_context(mobile_chain, github_pr_action_link, mobile_github_push_link, tasks_for="pr-action")
+    [context] = await cotverify.populate_jsone_context(mobile_chain, github_pr_action_link, mobile_github_push_link, tasks_for="pr-action")
     del context["as_slugid"]
     assert context == {
         "now": "2019-10-21T23:36:07.490Z",
@@ -1966,7 +1966,7 @@ async def test_get_pr_action_context_and_template(mocker, mobile_chain, github_p
 
     mobile_chain.links = list(set([mobile_github_push_link, github_pr_action_link]))
 
-    context, template = await cotverify.get_action_context_and_template(mobile_chain, github_pr_action_link, mobile_github_push_link, "pr-action")
+    [context], template = await cotverify.get_action_context_and_template(mobile_chain, github_pr_action_link, mobile_github_push_link, "pr-action")
 
     # Verify the template has pr-action specific values
     assert template["$let"]["tasks_for"] == "pr-action"
@@ -2044,6 +2044,39 @@ async def test_verify_parent_task_definition_failed_diff(chain, mocker):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "actions,raises",
+    (
+        (["created"], False),
+        (["edited", "created"], False),
+        (["edited", "deleted"], True),
+    ),
+)
+async def test_verify_parent_task_definition_multiple_contexts(chain, mocker, actions, raises):
+    link = cotverify.LinkOfTrust(chain.context, "decision", "VQU9QMO4Teq7zr91FhBusg")
+    link.task = load_json_or_yaml(os.path.join(COTV2_DIR, "decision_hg-push.json"), is_path=True)
+    runtime_task = deepcopy(link.task)
+    tmpl = {
+        "tasks": [
+            {
+                "$if": 'action == "created"',
+                "then": runtime_task,
+            }
+        ]
+    }
+    contexts = [{"action": action} for action in actions]
+    mocker.patch.object(cotverify, "get_and_check_tasks_for", return_value="hg-push")
+    mocker.patch.object(cotverify, "get_jsone_context_and_template", new=AsyncMock(return_value=(contexts, tmpl)))
+
+    chain.links = [link]
+    if raises:
+        with pytest.raises(CoTError, match="doesn't match any rebuilt definition"):
+            await cotverify.verify_parent_task_definition(chain, link)
+    else:
+        await cotverify.verify_parent_task_definition(chain, link)
+
+
+@pytest.mark.asyncio
 async def test_verify_parent_task_definition_failed_tasks_for(chain, mocker):
     link = cotverify.LinkOfTrust(chain.context, "decision", "VQU9QMO4Teq7zr91FhBusg")
     link.task = load_json_or_yaml(os.path.join(COTV2_DIR, "decision_hg-push.json"), is_path=True)
@@ -2088,7 +2121,7 @@ async def test_get_additional_hg_push_jsone_context(chain, mocker, push_comment,
         expected = {
             "push": {"base_revision": "baserev", "revision": "myrev", "comment": task_comment, "owner": "myuser", "pushlog_id": "123", "pushdate": "mydate"}
         }
-        assert expected == await cotverify._get_additional_hg_push_jsone_context(chain, chain)
+        assert [expected] == await cotverify._get_additional_hg_push_jsone_context(chain, chain)
 
 
 @pytest.mark.asyncio
@@ -2112,7 +2145,7 @@ async def test_get_additional_hg_cron_jsone_context(cron_link, mocker, push_comm
         "cron": {},
         "push": {"base_revision": "baserev", "revision": "myrev", "comment": "", "owner": "cron", "pushlog_id": "123", "pushdate": "mydate"},
     }
-    assert expected == await cotverify._get_additional_hg_cron_jsone_context(chain, chain)
+    assert [expected] == await cotverify._get_additional_hg_cron_jsone_context(chain, chain)
 
 
 # check_and_update_action_task_group_id {{{1
