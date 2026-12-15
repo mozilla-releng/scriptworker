@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 
 import dictdiffer
 import jsone
+from cryptography.exceptions import InvalidSignature
 from immutabledict import immutabledict
 from taskcluster.aio import Queue
 from taskgraph.util.parameterization import resolve_timestamps
@@ -37,7 +38,7 @@ from scriptworker.artifacts import (
 from scriptworker.config import apply_product_config, read_worker_creds
 from scriptworker.constants import DEFAULT_CONFIG, STATUSES
 from scriptworker.context import Context
-from scriptworker.ed25519 import ed25519_public_key_from_string, verify_ed25519_signature
+from scriptworker.ed25519 import ed25519_public_key_from_string
 from scriptworker.exceptions import BaseDownloadError, CoTError, ScriptWorkerEd25519Error, ScriptWorkerTaskException
 from scriptworker.github import (
     GitHubRepository,
@@ -909,17 +910,15 @@ def verify_link_ed25519_cot_signature(chain, link, unsigned_path, signature_path
         verify_key_seeds = chain.context.config["ed25519_public_keys"].get(link.worker_impl, [])
         for seed in verify_key_seeds:
             try:
-                verify_key = ed25519_public_key_from_string(seed)
-                verify_ed25519_signature(
-                    verify_key,
-                    binary_contents,
-                    signature,
-                    "{} {}: {} ed25519 cot signature doesn't verify against {}: %(exc)s".format(link.name, link.task_id, link.worker_impl, seed),
-                )
-                log.debug("{} {}: ed25519 cot signature verified.".format(link.name, link.task_id))
-                break
+                ed25519_public_key_from_string(seed).verify(signature, binary_contents)
+            except InvalidSignature:
+                errors.append("{} {}: {} ed25519 cot signature doesn't verify against {}".format(link.name, link.task_id, link.worker_impl, seed))
+                continue
             except ScriptWorkerEd25519Error as exc:
                 errors.append(str(exc))
+                continue
+            log.debug("{} {}: ed25519 cot signature verified.".format(link.name, link.task_id))
+            break
         else:
             errors = errors or [
                 "{} {}: Unknown error verifying ed25519 cot signature. worker_impl {} verify_keys {}".format(
