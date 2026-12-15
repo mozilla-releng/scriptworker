@@ -80,3 +80,28 @@ def test_generic_worker_signature(unsigned_name, public_key_name, valid):
     else:
         with pytest.raises(InvalidSignature):
             public_key.verify(signature, contents, swmldsa65.MLDSA65_SIGNATURE_CONTEXT)
+
+
+@pytest.mark.parametrize(
+    "pubkey_name, file_name, exception",
+    (
+        # Good
+        ("generic-worker_public_key", "foo.json", SystemExit),
+        # Wrong public key
+        ("scriptworker_public_key", "foo.json", ScriptWorkerMLDSA65Error),
+        # Modified contents
+        ("generic-worker_public_key", "generic-worker_public_key", ScriptWorkerMLDSA65Error),
+    ),
+)
+def test_mldsa65_cmdln(pubkey_name, file_name, exception):
+    args = ["--pubkey", _path(pubkey_name), _path(file_name), _path("foo.json.generic-worker.mldsa65.sig")]
+    with pytest.raises(exception) as excinfo:
+        swmldsa65.verify_mldsa65_signature_cmdln(args=args, exception=ScriptWorkerMLDSA65Error)
+    if exception is SystemExit:
+        assert excinfo.value.code == 0
+
+
+def test_mldsa65_cmdln_requires_pubkey():
+    with pytest.raises(SystemExit) as excinfo:
+        swmldsa65.verify_mldsa65_signature_cmdln(args=[_path("foo.json"), _path("foo.json.generic-worker.mldsa65.sig")], exception=ScriptWorkerMLDSA65Error)
+    assert excinfo.value.code != 0

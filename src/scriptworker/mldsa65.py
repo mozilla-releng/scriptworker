@@ -17,10 +17,13 @@ Attributes:
 
 """
 
+import argparse
 import base64
+import logging
+import sys
 from binascii import Error as Base64Error
 
-from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey
 
 from scriptworker.exceptions import ScriptWorkerMLDSA65Error
@@ -66,3 +69,39 @@ def mldsa65_public_key_from_string(string):
         return MLDSA65PublicKey.from_public_bytes(base64.b64decode(string.strip()))
     except (UnsupportedAlgorithm, Base64Error, ValueError) as exc:
         raise ScriptWorkerMLDSA65Error("Can't create MLDSA65PublicKey: {}!".format(str(exc)))
+
+
+def verify_mldsa65_signature_cmdln(args=None, exception=SystemExit):
+    """Verify an ML-DSA-65 chain of trust signature from the command line.
+
+    Args:
+        args (list, optional): the commandline args to parse. If ``None``, use
+            ``sys.argv[1:]``. Defaults to ``None``.
+        exception (Exception, optional): the exception to raise on failure.
+            Defaults to ``SystemExit``.
+
+    """
+    args = args or sys.argv[1:]
+    parser = argparse.ArgumentParser(
+        description="""Verify an ML-DSA-65 chain of trust signature from the command line.
+
+Given a file and its detached signature, verify that it was signed with the
+private key matching the given public key, using the chain of trust context
+string."""
+    )
+    parser.add_argument("--pubkey", required=True, help="path to a base64-encoded ML-DSA-65 public key")
+    parser.add_argument("file_path")
+    parser.add_argument("sig_path")
+    opts = parser.parse_args(args)
+    log = logging.getLogger("scriptworker")
+    log.setLevel(logging.DEBUG)
+    logging.basicConfig()
+    public_key = mldsa65_public_key_from_string(read_from_file(opts.pubkey))
+    contents = read_from_file(opts.file_path, file_type="binary")
+    signature = read_from_file(opts.sig_path, file_type="binary")
+    try:
+        public_key.verify(signature, contents, MLDSA65_SIGNATURE_CONTEXT)
+    except InvalidSignature:
+        raise exception("This is not a valid signature!")
+    log.info("Verified good with {} !".format(opts.pubkey))
+    sys.exit(0)
