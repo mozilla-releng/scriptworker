@@ -9,7 +9,7 @@ import pytest
 
 import scriptworker.cot.generate as cot
 import scriptworker.mldsa65 as mldsa65
-from scriptworker.exceptions import ScriptWorkerException
+from scriptworker.exceptions import ScriptWorkerException, ScriptWorkerMLDSA65Error
 
 from . import ARTIFACT_SHAS
 
@@ -101,6 +101,12 @@ def test_generate_cot_with_mldsa65_key(artifacts, context):
     public_key.verify(signature, body.encode("utf-8"), mldsa65.MLDSA65_SIGNATURE_CONTEXT)
     # ed25519 signature is still created
     assert os.path.exists(os.path.join(context.config["work_dir"], "chain-of-trust.json.sig"))
+
+
+def test_generate_cot_unreadable_mldsa65_key(artifacts, context):
+    context.config["mldsa65_private_key_path"] = os.path.join(context.config["work_dir"], "nonexistent")
+    with pytest.raises(ScriptWorkerMLDSA65Error):
+        cot.generate_cot(context, parent_path=context.config["work_dir"])
 
 
 def test_generate_cot_unsigned_ignores_mldsa65_key(artifacts, context):
