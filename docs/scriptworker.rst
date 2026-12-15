@@ -68,6 +68,14 @@ scriptworker.ed25519 module
     :undoc-members:
     :show-inheritance:
 
+scriptworker.mldsa65 module
+---------------------------
+
+.. automodule:: scriptworker.mldsa65
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 scriptworker.github module
 ------------------------------
 

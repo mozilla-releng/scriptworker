@@ -18,7 +18,7 @@ classifiers = [
 dependencies = [
     "aiohttp>=3",
     "arrow>=1.0",
-    "cryptography>=2.6.1",
+    "cryptography>=48",
     "dictdiffer",
     "github3.py",
     "immutabledict>=1.3.0",
@@ -81,6 +81,7 @@ scriptworker = "scriptworker.worker:main"
 verify_cot = "scriptworker.cot.verify:verify_cot_cmdln"
 create_test_workdir = "scriptworker.cot.verify:create_test_workdir"
 verify_ed25519_signature = "scriptworker.ed25519:verify_ed25519_signature_cmdln"
+verify_mldsa65_signature = "scriptworker.mldsa65:verify_mldsa65_signature_cmdln"
 
 [tool.ruff]
 line-length = 160
