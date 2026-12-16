@@ -4,6 +4,20 @@ Change Log
 All notable changes to this project will be documented in this file.
 This project adheres to `Semantic Versioning <http://semver.org/>`__.
 
+64.1.0 - 2026-12-16
+-------------------
+
+Added
+~~~~~
+
+- CoT verification times out after cot_max_timeout (15 minutes by default) (bug 2088128)
+
+Fixed
+~~~~~
+
+- CoT verification stops when the task is cancelled
+- CoT verification treats git mirror tasks with an untrusted parent as untrusted (bug 2089327)
+
 64.0.2 - 2026-11-06
 -------------------
 
