@@ -1,0 +1,39 @@
+{
+  "taskGroupId": "decision_task_id",
+  "schedulerId": "adhoc-level-1",
+  "provisionerId": "adhoc-1",
+  "workerType": "decision",
+  "created": "2026-01-01T00:00:00.000Z",
+  "deadline": "2026-01-02T00:00:00.000Z",
+  "expires": "2027-01-01T00:00:01.000Z",
+  "metadata": {
+    "name": "Decision Task",
+    "description": "Create the task graph",
+    "owner": "contributor@users.noreply.github.com",
+    "source": "https://github.com/contributor/adhoc-signing/raw/headrev/.taskcluster.yml"
+  },
+  "scopes": [
+    "assume:repo:github.com/mozilla-releng/adhoc-signing:pull-request"
+  ],
+  "payload": {
+    "env": {
+      "ADHOC_BASE_REPOSITORY": "https://github.com/mozilla-releng/adhoc-signing",
+      "ADHOC_BASE_REF": "main",
+      "ADHOC_BASE_REV": "baserev",
+      "ADHOC_HEAD_REPOSITORY": "https://github.com/contributor/adhoc-signing",
+      "ADHOC_HEAD_REF": "ci-branch",
+      "ADHOC_HEAD_REV": "headrev",
+      "ADHOC_PULL_REQUEST_NUMBER": "1234",
+      "ADHOC_TASKCLUSTER_COMMENT": "ci"
+    },
+    "command": [
+      "taskgraph",
+      "decision",
+      "--tasks-for=github-pull-request"
+    ],
+    "image": "mozillareleases/taskgraph:decision"
+  },
+  "extra": {
+    "tasks_for": "github-issue-comment"
+  }
+}
