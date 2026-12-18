@@ -908,25 +908,28 @@ def verify_link_ed25519_cot_signature(chain, link, unsigned_path, signature_path
         binary_contents = read_from_file(unsigned_path, file_type="binary", exception=CoTError)
         errors = []
         verify_key_seeds = chain.context.config["ed25519_public_keys"].get(link.worker_impl, [])
+        # The signature must verify against at least one trusted key. Several
+        # keys may be trusted per worker implementation, to allow key
+        # rotation, so the signature is expected to fail against the others.
+        verified = False
         for seed in verify_key_seeds:
             try:
                 ed25519_public_key_from_string(seed).verify(signature, binary_contents)
             except InvalidSignature:
                 errors.append("{} {}: {} ed25519 cot signature doesn't verify against {}".format(link.name, link.task_id, link.worker_impl, seed))
-                continue
             except ScriptWorkerEd25519Error as exc:
                 errors.append(str(exc))
-                continue
-            log.debug("{} {}: ed25519 cot signature verified.".format(link.name, link.task_id))
-            break
-        else:
+            else:
+                verified = True
+                break
+        if not verified:
             errors = errors or [
                 "{} {}: Unknown error verifying ed25519 cot signature. worker_impl {} verify_keys {}".format(
                     link.name, link.task_id, link.worker_impl, verify_key_seeds
                 )
             ]
-            message = "\n".join(errors)
-            raise CoTError(message)
+            raise CoTError("\n".join(errors))
+        log.debug("{} {}: ed25519 cot signature verified.".format(link.name, link.task_id))
     link.cot = load_json_or_yaml(
         unsigned_path, is_path=True, exception=CoTError, message="{} {}: Invalid unsigned cot json body! %(exc)s".format(link.name, link.task_id)
     )
