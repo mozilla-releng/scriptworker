@@ -4,6 +4,15 @@ Change Log
 All notable changes to this project will be documented in this file.
 This project adheres to `Semantic Versioning <http://semver.org/>`__.
 
+64.2.0 - 2026-12-21
+-------------------
+
+Added
+~~~~~
+
+- ``taskcluster`` cot_product (bug 2051657)
+- CoT verification supports github-issue-comment decision tasks (bug 2105529)
+
 64.1.0 - 2026-12-16
 -------------------
 
