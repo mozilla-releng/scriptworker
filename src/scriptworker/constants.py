@@ -88,6 +88,23 @@ DEFAULT_CONFIG: immutabledict[str, Any] = immutabledict(
         # The name of the Github App registered with Taskcluster's auth service, used to obtain
         # a repository scoped token via `auth.githubRepoToken`.
         "github_app_name": "read",
+        # ML-DSA-65 settings. If set, chain of trust artifacts are also signed
+        # with this post-quantum key (public/chain-of-trust.json.mldsa65.sig).
+        "mldsa65_private_key_path": "",
+        # Base64-encoded ML-DSA-65 public keys, per worker implementation. When
+        # verify_cot_signature is set, every link's ML-DSA-65 signature must
+        # verify against one of these, as well as its ed25519 signature.
+        #
+        # DO NOT RELEASE until the level 3 public keys are added here and every
+        # worker pool whose tasks appear in verified chains signs with ML-DSA-65:
+        # with empty tuples, chain of trust verification fails for every link.
+        "mldsa65_public_keys": immutabledict(
+            {
+                "docker-worker": tuple([]),
+                "generic-worker": tuple([]),
+                "scriptworker": tuple([]),
+            }
+        ),
         # ed25519 settings
         "ed25519_private_key_path": "...",
         "ed25519_public_keys": immutabledict(

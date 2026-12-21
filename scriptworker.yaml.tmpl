@@ -74,6 +74,13 @@ task_log_dir: "/tmp/artifact/public/logs"
 
 
 #-----------------------------------------------------------------------------------------------
+# ML-DSA-65 settings. If set, chain of trust artifacts are also signed with this post-quantum
+# key (base64-encoded 32 byte seed), producing public/chain-of-trust.json.mldsa65.sig.
+#-----------------------------------------------------------------------------------------------
+# mldsa65_private_key_path: /tmp/mldsa65_privkey
+
+
+#-----------------------------------------------------------------------------------------------
 # ed25519 settings.
 #-----------------------------------------------------------------------------------------------
 ed25519_private_key_path: /tmp/ed25519_privkey
