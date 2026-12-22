@@ -88,6 +88,9 @@ DEFAULT_CONFIG: immutabledict[str, Any] = immutabledict(
         # The name of the Github App registered with Taskcluster's auth service, used to obtain
         # a repository scoped token via `auth.githubRepoToken`.
         "github_app_name": "read",
+        # ML-DSA-65 settings. If set, chain of trust artifacts are also signed
+        # with this post-quantum key (public/chain-of-trust.json.mldsa65.sig).
+        "mldsa65_private_key_path": "",
         # ed25519 settings
         "ed25519_private_key_path": "...",
         "ed25519_public_keys": immutabledict(

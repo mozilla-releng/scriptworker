@@ -1091,6 +1091,22 @@ async def test_get_all_artifacts_per_task_id(chain, decision_link, build_link, u
             True,
         ),
         (
+            # Several trusted keys, none of which made the signature
+            os.path.join(ED25519_DIR, "foo.json"),
+            os.path.join(ED25519_DIR, "foo.json.scriptworker.sig"),
+            [os.path.join(ED25519_DIR, "docker-worker_public_key"), os.path.join(ED25519_DIR, "generic-worker_public_key")],
+            True,
+            True,
+        ),
+        (
+            # No trusted keys
+            os.path.join(ED25519_DIR, "foo.json"),
+            os.path.join(ED25519_DIR, "foo.json.scriptworker.sig"),
+            [],
+            True,
+            True,
+        ),
+        (
             # Bad verifying key, but don't check sigs
             os.path.join(ED25519_DIR, "foo.json"),
             os.path.join(ED25519_DIR, "foo.json.scriptworker.sig"),
